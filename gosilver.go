@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,7 +13,6 @@ import (
 	"github.com/google/uuid"
 )
 
-
 type GoSilverDB struct {
 	path string
 }
@@ -21,6 +21,16 @@ func GoSilver(fileName string) (*GoSilverDB, error) {
 	if err := os.MkdirAll("db", 0750); err != nil {
 		return nil, err
 	}
+
+	// Create .wal file. For now, the name is static
+	wf, err := os.OpenFile("db/gs.wal", os.O_CREATE|os.O_EXCL, 0660)
+	if err == nil {
+		wf.Close()
+	} else if !os.IsExist(err) {
+		return nil, err
+	}
+
+	// TODO: Check if this .gs file is still neded after WAL and memtable
 	fullFileName := fmt.Sprintf("%s.%s", fileName, "gs")
 	path := filepath.Join("db", fullFileName)
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0660)
@@ -86,9 +96,39 @@ func (gs GoSilverDB) write(tableName string, fileContent utils.JSON) {
 	if err != nil {
 		log.Fatal("Error whle encoding table name to JSON")
 	}
+
+	wn, err := writeWal(1, itemUuid[:], currentStateJson)
+	if err != nil {
+		log.Fatal("Error while writing to WAL file")
+	}
+	fmt.Printf("Successfully written %d bytes to WAL file\n", wn)
+
 	if err = os.WriteFile(gs.path, currentStateJson, 0660); err != nil {
 		log.Fatal("Error while trying to insert the table data", err)
 	}
+}
+
+func writeWal(op uint8, key []byte, value []byte) (int, error) {
+	f, err := os.OpenFile("db/gs.wal", os.O_RDWR|os.O_APPEND, 0644)
+
+	if err != nil {
+		log.Fatal("Error while opening file")
+	}
+
+	defer f.Close()
+
+	var buf bytes.Buffer
+	buf.WriteByte(op)
+	buf.Write(key[:])
+	buf.Write(value)
+
+	wn, err := f.Write(buf.Bytes())
+
+	if err != nil {
+		return 0, err
+	}
+
+	return wn, nil
 }
 
 func (gs GoSilverDB) read(tableName string, itemUuid string) (utils.JSON, error) {
@@ -106,7 +146,7 @@ func (gs GoSilverDB) read(tableName string, itemUuid string) (utils.JSON, error)
 
 	record, ok := table[itemUuid].(map[string]any)
 	if !ok {
-		fmt.Printf("Record with UUID '%s' doesn't exist in table '%s'", itemUuid, tableName)
+		fmt.Printf("Record with UUID '%s' doesn't exist in table '%s'\n", itemUuid, tableName)
 		return nil, errors.New("Record doesn't exist in table")
 	}
 	return record, nil
@@ -128,17 +168,21 @@ func main() {
 	//table = db.getTable("users")
 
 	// Write opperation
-	lucasGuerreroData := map[string]any{"name": "Lucas Guerrero", "year_joined": 2026, "title": "software engineer"}
-	nelsonRojasData := map[string]any{"name": "Nelson Rojas", "year_joined": 2025, "title": "senior software engineer"}
-	db.write("user", lucasGuerreroData)
-	db.write("user", nelsonRojasData)
+	// lucasGuerreroData := map[string]any{"name": "Lucas Guerrero", "year_joined": 2026, "title": "software engineer"}
+	// nelsonRojasData := map[string]any{"name": "Nelson Rojas", "year_joined": 2025, "title": "senior software engineer"}
+	// db.write("user", lucasGuerreroData)
+	// db.write("user", nelsonRojasData)
 
 	nvidiaMarket := map[string]any{"name": "NVIDIA Corporation", "symbol": "NVDA", "active": true}
-	anthropicMarket := map[string]any{"name": "Anthropic", "symbol": "ANT", "active": true}
-	lehmanBrothersMarket := map[string]any{"name": "Lehman Brothers", "symbol": "LEHM", "active": false}
-	db.write("market", nvidiaMarket)
-	db.write("market", anthropicMarket)
-	db.write("market", lehmanBrothersMarket)
+	// anthropicMarket := map[string]any{"name": "Anthropic", "symbol": "ANT", "active": true}
+	// lehmanBrothersMarket := map[string]any{"name": "Lehman Brothers", "symbol": "LEHM", "active": false}
+	// db.write("market", nvidiaMarket)
+	// db.write("market", anthropicMarket)
+	// db.write("market", lehmanBrothersMarket)
+	uuidx, err := uuid.NewV7()
+	// consider using: vmihailenco/msgpack/v5
+	jsonc, err := json.Marshal(nvidiaMarket)
+	writeWal(1, uuidx[:], jsonc)
 
 	// Read opperation (by field)
 	nvidia, err := db.read("market", "01a20fb0-6e11-72a7-b46f-189b7aeec495")
