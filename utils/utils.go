@@ -9,10 +9,6 @@ import (
 
 type JSON map[string]any
 
-type GoSilverDB struct {
-	path string
-}
-
 func GetGosilverState(dbPath string) (JSON, error) {
 	f, err := os.OpenFile(dbPath, os.O_RDWR, 0644)
 
