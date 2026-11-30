@@ -70,46 +70,47 @@ func (gs GoSilverDB) createTable(tableName string) {
 	}
 }
 
-func (gs GoSilverDB) write(tableName string, fileContent utils.JSON) {
-	currentState, err := utils.GetGosilverState(gs.path)
+// func (gs GoSilverDB) write(tableName string, fileContent utils.JSON) {
+// 	currentState, err := utils.GetGosilverState(gs.path)
 
-	if err != nil {
-		fmt.Printf("Error while getting database state\n")
-	}
+// 	if err != nil {
+// 		fmt.Printf("Error while getting database state\n")
+// 	}
 
-	table, ok := currentState[tableName].(map[string]any)
-	if !ok {
-		fmt.Printf("Table '%s' doesn't exist in database\n", tableName)
-		return
-	}
+// 	table, ok := currentState[tableName].(map[string]any)
+// 	if !ok {
+// 		fmt.Printf("Table '%s' doesn't exist in database\n", tableName)
+// 		return
+// 	}
 
-	// Assign uuid to JSON and as table key
-	itemUuid, err := uuid.NewV7();
-	if err != nil {
-		log.Fatal("Error while generating UUID for table", err)
-	}
+// 	// Assign uuid to JSON and as table key
+// 	itemUuid, err := uuid.NewV7();
+// 	if err != nil {
+// 		log.Fatal("Error while generating UUID for table", err)
+// 	}
 
-	fileContent["id"] = itemUuid
-	table[itemUuid.String()] = fileContent
+// 	fileContent["id"] = itemUuid
+// 	table[itemUuid.String()] = fileContent
 
-	// START. Adding new table name to database object
-	currentStateJson, err := json.Marshal(currentState)
-	if err != nil {
-		log.Fatal("Error whle encoding table name to JSON")
-	}
+// 	// START. Adding new table name to database object
+// 	currentStateJson, err := json.Marshal(currentState)
+// 	if err != nil {
+// 		log.Fatal("Error whle encoding table name to JSON")
+// 	}
 
-	wn, err := writeWal(1, itemUuid[:], currentStateJson)
-	if err != nil {
-		log.Fatal("Error while writing to WAL file")
-	}
-	fmt.Printf("Successfully written %d bytes to WAL file\n", wn)
+// 	wn, err := writeWal(1, itemUuid[:], currentStateJson)
+// 	if err != nil {
+// 		log.Fatal("Error while writing to WAL file")
+// 	}
+// 	fmt.Printf("Successfully written %d bytes to WAL file\n", wn)
 
-	if err = os.WriteFile(gs.path, currentStateJson, 0660); err != nil {
-		log.Fatal("Error while trying to insert the table data", err)
-	}
-}
+// 	if err = os.WriteFile(gs.path, currentStateJson, 0660); err != nil {
+// 		log.Fatal("Error while trying to insert the table data", err)
+// 	}
+// }
 
-func writeWal(op uint8, key []byte, value []byte) (int, error) {
+func write(mt *utils.RBTree, op utils.Operation, key []byte, value []byte) (int, error) {
+	// write to WAL
 	f, err := os.OpenFile("db/gs.wal", os.O_RDWR|os.O_APPEND, 0644)
 
 	if err != nil {
@@ -119,15 +120,18 @@ func writeWal(op uint8, key []byte, value []byte) (int, error) {
 	defer f.Close()
 
 	var buf bytes.Buffer
-	buf.WriteByte(op)
+	buf.WriteByte(byte(op))
 	buf.Write(key[:])
 	buf.Write(value)
 
-	wn, err := fmt.Fprintln(f, buf.Bytes())
+	wn, err := f.Write(buf.Bytes())
 
 	if err != nil {
 		return 0, err
 	}
+
+	// write to memtable afterwards
+	mt.Insert(key, value)
 
 	return wn, nil
 }
@@ -160,6 +164,9 @@ func main() {
 	}
 	_ = db
 
+	// initialize the memtable as red-black tree
+	memtable := &utils.RBTree{}
+
 	// Create table and return
 	db.createTable("user")
 	db.createTable("market")
@@ -175,15 +182,15 @@ func main() {
 	// db.write("user", nelsonRojasData)
 
 	// nvidiaMarket := map[string]any{"name": "NVIDIA Corporation", "symbol": "NVDA", "active": true}
-	anthropicMarket := map[string]any{"name": "Anthropic", "symbol": "ANT", "active": true}
-	// lehmanBrothersMarket := map[string]any{"name": "Lehman Brothers", "symbol": "LEHM", "active": false}
+	// anthropicMarket := map[string]any{"name": "Anthropic", "symbol": "ANT", "active": true}
+	lehmanBrothersMarket := map[string]any{"name": "Lehman Brothers", "symbol": "LEHM", "active": false}
 	// db.write("market", nvidiaMarket)
 	// db.write("market", anthropicMarket)
 	// db.write("market", lehmanBrothersMarket)
 	uuidx, err := uuid.NewV7()
-	// consider using: vmihailenco/msgpack/v5
-	jsonc, err := msgpack.Marshal(&anthropicMarket)
-	writeWal(1, uuidx[:], jsonc)
+
+	jsonc, err := msgpack.Marshal(&lehmanBrothersMarket)
+	write(memtable, utils.OpWrite, uuidx[:], jsonc)
 
 	// Read opperation (by field)
 	nvidia, err := db.read("market", "01a20fb0-6e11-72a7-b46f-189b7aeec495")
