@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 
 	"github.com/google/uuid"
+	"github.com/vmihailenco/msgpack/v5"
 )
 
 type GoSilverDB struct {
@@ -122,7 +123,7 @@ func writeWal(op uint8, key []byte, value []byte) (int, error) {
 	buf.Write(key[:])
 	buf.Write(value)
 
-	wn, err := f.Write(buf.Bytes())
+	wn, err := fmt.Fprintln(f, buf.Bytes())
 
 	if err != nil {
 		return 0, err
@@ -173,15 +174,15 @@ func main() {
 	// db.write("user", lucasGuerreroData)
 	// db.write("user", nelsonRojasData)
 
-	nvidiaMarket := map[string]any{"name": "NVIDIA Corporation", "symbol": "NVDA", "active": true}
-	// anthropicMarket := map[string]any{"name": "Anthropic", "symbol": "ANT", "active": true}
+	// nvidiaMarket := map[string]any{"name": "NVIDIA Corporation", "symbol": "NVDA", "active": true}
+	anthropicMarket := map[string]any{"name": "Anthropic", "symbol": "ANT", "active": true}
 	// lehmanBrothersMarket := map[string]any{"name": "Lehman Brothers", "symbol": "LEHM", "active": false}
 	// db.write("market", nvidiaMarket)
 	// db.write("market", anthropicMarket)
 	// db.write("market", lehmanBrothersMarket)
 	uuidx, err := uuid.NewV7()
 	// consider using: vmihailenco/msgpack/v5
-	jsonc, err := json.Marshal(nvidiaMarket)
+	jsonc, err := msgpack.Marshal(&anthropicMarket)
 	writeWal(1, uuidx[:], jsonc)
 
 	// Read opperation (by field)
