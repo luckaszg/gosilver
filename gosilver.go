@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"gosilver/utils"
+	"gosilver/memtable"
+	"gosilver/wal"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -13,6 +15,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/vmihailenco/msgpack/v5"
 )
+
+type JSON map[string]any
 
 type GoSilverDB struct {
 	path string
@@ -45,9 +49,36 @@ func GoSilver(fileName string) (*GoSilverDB, error) {
 	return &GoSilverDB{path: path}, nil
 }
 
+func GetGosilverState(dbPath string) (JSON, error) {
+	f, err := os.OpenFile(dbPath, os.O_RDWR, 0644)
+
+	if err != nil {
+		log.Fatal("Error while opening file")
+		return nil, err
+	}
+
+	defer f.Close()
+
+	rawState, err := io.ReadAll(f)
+
+	if err != nil {
+		log.Fatal("Error while reading the content of file")
+		return nil, err
+	}
+
+	var parsedState map[string]any
+	err = json.Unmarshal([]byte(string(rawState)), &parsedState)
+	if err != nil {
+		log.Fatal("Error while parsing file content to JSON", err)
+		return nil, err
+	}
+
+	return parsedState, nil
+}
+
 func (gs GoSilverDB) createTable(tableName string) {
 
-	currentState, err := utils.GetGosilverState(gs.path)
+	currentState, err := GetGosilverState(gs.path)
 
 	if err != nil {
 		fmt.Printf("Error while getting database state\n")
@@ -109,7 +140,7 @@ func (gs GoSilverDB) createTable(tableName string) {
 // 	}
 // }
 
-func write(mt *utils.RBTree, op utils.Operation, key []byte, value []byte) (int, error) {
+func write(mt *memtable.RBTree, op wal.Operation, key []byte, value []byte) (int, error) {
 	// write to WAL
 	f, err := os.OpenFile("db/gs.wal", os.O_RDWR|os.O_APPEND, 0644)
 
@@ -136,8 +167,8 @@ func write(mt *utils.RBTree, op utils.Operation, key []byte, value []byte) (int,
 	return wn, nil
 }
 
-func (gs GoSilverDB) read(tableName string, itemUuid string) (utils.JSON, error) {
-	currentState, err := utils.GetGosilverState(gs.path)
+func (gs GoSilverDB) read(tableName string, itemUuid string) (JSON, error) {
+	currentState, err := GetGosilverState(gs.path)
 
 	if err != nil {
 		fmt.Printf("Error while getting database state\n")
@@ -165,7 +196,7 @@ func main() {
 	_ = db
 
 	// initialize the memtable as red-black tree
-	memtable := &utils.RBTree{}
+	memtable := &memtable.RBTree{}
 
 	// Create table and return
 	db.createTable("user")
@@ -190,7 +221,7 @@ func main() {
 	uuidx, err := uuid.NewV7()
 
 	jsonc, err := msgpack.Marshal(&lehmanBrothersMarket)
-	write(memtable, utils.OpWrite, uuidx[:], jsonc)
+	write(memtable, wal.OpWrite, uuidx[:], jsonc)
 
 	// Read opperation (by field)
 	nvidia, err := db.read("market", "01a20fb0-6e11-72a7-b46f-189b7aeec495")
