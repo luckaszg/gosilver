@@ -2,7 +2,6 @@ package memtable
 
 import (
 	"bytes"
-	"fmt"
 )
 
 type color bool
@@ -57,15 +56,48 @@ func (mt *RBTree)Insert(k, v  []byte) {
 	}
 
 	// search for node to see the location
-	node, err := BST(mt.Root, k)
+	// node, err := BST(mt.Root, k)
 
-	if err != nil {
-		fmt.Printf("Node with key %s is not found in Tree", string(k))
-	}
+	// if err != nil {
+	// 	fmt.Printf("Node with key %s is not found in Tree", string(k))
+	// }
 
-	//insert node
-	if (node == nil) {
-		
+	rootNode := mt.Root
+
+	for(rootNode != nil) {
+		if(bytes.Equal(rootNode.K, k)) {
+			// update value
+			rootNode.V = v
+			return
+		}
+		if(bytes.Compare(rootNode.K, k) == -1) {
+			// root.k is less than k
+			if(rootNode.Right != nil) {
+				rootNode = rootNode.Right
+			} else {
+				rootNode.Right = &RBTreeNode{
+					K: k,
+					V: v,
+					Color: false,
+					Parent: rootNode,
+				}
+				break
+			}
+		}
+		if(bytes.Compare(rootNode.K, k) == +1) {
+			// root.k is larger than k
+			if(rootNode.Left != nil) {
+				rootNode = rootNode.Left
+			} else {
+				rootNode.Left = &RBTreeNode{
+					K: k,
+					V: v,
+					Color: false,
+					Parent: rootNode,
+				}
+				break
+			}
+		}
 	}
 
 	// recolor
