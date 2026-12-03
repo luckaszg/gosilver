@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"gosilver/memtable"
 	"gosilver/wal"
 	"io"
 	"log"
@@ -13,6 +12,7 @@ import (
 	"path/filepath"
 
 	"github.com/google/uuid"
+	"github.com/luckaszg/gorithms/tree"
 	"github.com/vmihailenco/msgpack/v5"
 )
 
@@ -140,7 +140,7 @@ func (gs GoSilverDB) createTable(tableName string) {
 // 	}
 // }
 
-func write(mt *memtable.RBTree, op wal.Operation, key []byte, value []byte) (int, error) {
+func write(mt *tree.RBTree, op wal.Operation, key []byte, value []byte) (int, error) {
 	// write to WAL
 	f, err := os.OpenFile("db/gs.wal", os.O_RDWR|os.O_APPEND, 0644)
 
@@ -196,7 +196,7 @@ func main() {
 	_ = db
 
 	// initialize the memtable as red-black tree
-	memtable := &memtable.RBTree{}
+	memtable := &tree.RBTree{}
 
 	// Create table and return
 	db.createTable("user")
