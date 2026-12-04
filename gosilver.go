@@ -11,7 +11,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/luckaszg/gorithms/tree"
-	"github.com/vmihailenco/msgpack/v5"
 )
 
 type JSON map[string]any
@@ -85,45 +84,16 @@ func main() {
 	// initialize the memtable as red-black tree
 	memtable := &tree.RBTree{}
 
-	// Create table and return
-	// db.createTable("user")
-	// db.createTable("market")
-	// db.createTable("client")
-
-	// Get table
-	//table = db.getTable("users")
-
-	// Write opperation
-	// lucasGuerreroData := map[string]any{"name": "Lucas Guerrero", "year_joined": 2026, "title": "software engineer"}
-	// nelsonRojasData := map[string]any{"name": "Nelson Rojas", "year_joined": 2025, "title": "senior software engineer"}
-	// db.write("user", lucasGuerreroData)
-	// db.write("user", nelsonRojasData)
-
-	// nvidiaMarket := map[string]any{"name": "NVIDIA Corporation", "symbol": "NVDA", "active": true}
-	// anthropicMarket := map[string]any{"name": "Anthropic", "symbol": "ANT", "active": true}
-	lehmanBrothersMarket := map[string]any{"name": "Lehman Brothers", "symbol": "LEHM", "active": false}
-	// db.write("market", nvidiaMarket)
-	// db.write("market", anthropicMarket)
-	// db.write("market", lehmanBrothersMarket)
-
-	jsonc, err := msgpack.Marshal(&lehmanBrothersMarket)
+	// write op
+	_, err = db.write(memtable, []byte("Hello, World!"))
 	if err != nil {
-		log.Fatal("Error while marshaling data to MessagePack", err)
+		log.Fatal(err)
 	}
-	db.write(memtable, jsonc)
 
-	// Read opperation (by key)
-	nvidia, err := db.read(memtable, "01a20fb0-6e11-72a7-b46f-189b7aeec495")
+	// read op
+	_, err = db.read(memtable, "some-key")
 	if err != nil {
-		fmt.Println(err)
+		log.Fatal(err)
 	}
-	fmt.Println(nvidia["name"])
 
-	lucas, err := db.read(memtable, "01a20fb0-6e10-7cd7-a93d-900d79001a06")
-	if err != nil {
-		fmt.Println(err)
-	}
-	fmt.Println(lucas["name"])
-
-	// fmt.Print(db.path)
 }
