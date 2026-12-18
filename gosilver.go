@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"gosilver/wal"
 	"hash/crc32"
+	"io"
 	"log"
 	"os"
 
-	"github.com/google/uuid"
 	"github.com/luckaszg/gorithms/tree"
 )
 
@@ -27,7 +27,7 @@ func GoSilver(fileName string) (*GoSilverDB, error) {
 	return &GoSilverDB{path: "db/"}, nil
 }
 
-func (db GoSilverDB) write(mt *tree.RBTree, value []byte) (int, error) {
+func (db GoSilverDB) write(mt *tree.RBTree, key string, value string) (int, error) {
 	// write to WAL
 	// TODO: Keep a pointer to file instead of opening and closing it every time
 	f, err := os.OpenFile(db.path + "gs.wal", os.O_CREATE|os.O_RDWR|os.O_APPEND, 0644)
@@ -38,17 +38,12 @@ func (db GoSilverDB) write(mt *tree.RBTree, value []byte) (int, error) {
 
 	defer f.Close()
 
-	key, err := uuid.NewV7()
-	if err != nil {
-		return 0, fmt.Errorf("failed to generate UUID: %w", err)
-	}
-
 	buf := []byte{byte(wal.OpWrite)}
 	buf = binary.AppendUvarint(buf, uint64(len(key)))
-	buf = append(buf, key[:]...)
+	buf = append(buf, []byte(key)...)
 	buf = binary.AppendUvarint(buf, uint64(len(value)))
-	buf = append(buf, value...)
-	
+	buf = append(buf, []byte(value)...)
+
 	sumcrc32 := crc32.ChecksumIEEE(buf)
 	buf = binary.LittleEndian.AppendUint32(buf, sumcrc32)
 
@@ -63,15 +58,45 @@ func (db GoSilverDB) write(mt *tree.RBTree, value []byte) (int, error) {
 	}
 
 	// if flush successful, write to memtable afterwards
-	mt.Insert(key[:], value)
+	mt.Insert([]byte(key), []byte(value))
 
 	return wn, nil
 }
 
-func (gs GoSilverDB) read(mt *tree.RBTree, key string) (JSON, error) {
-	// node := tree.BST(tree, key)
-	mt.Print()
-	return nil, errors.New("not implemented yet")
+func (gs GoSilverDB) read(mt *tree.RBTree, key string) ([]byte, error) {
+	// search in memtable first
+	node := tree.BST(mt.Root, []byte(key))
+
+	if node != nil {
+		return node.V, nil
+	}
+	
+	// search in WAL file if not found in memtable
+	f, err := os.OpenFile(gs.path + "gs.wal", os.O_RDONLY, 0644)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open WAL file: %w", err)
+	}
+	defer f.Close()
+
+	buf := make([]byte, 1)
+	if _, err := io.ReadFull(f, buf); err != nil {
+		if errors.Is(err, io.EOF) {
+			return nil, fmt.Errorf("key not found in WAL file: %w", err)
+		}
+	}
+
+	fmt.Println(buf[0])
+
+	buf = make([]byte, 1)
+	if _, err := io.ReadFull(f, buf); err != nil {
+		if errors.Is(err, io.EOF) {
+			return nil, fmt.Errorf("key not found in WAL file: %w", err)
+		}
+	}
+
+	fmt.Println(buf[0])
+
+	return nil, fmt.Errorf("key not found in WAL file")
 }
 
 func main() {
@@ -85,13 +110,23 @@ func main() {
 	memtable := &tree.RBTree{}
 
 	// write op
-	_, err = db.write(memtable, []byte("Hello, World!"))
+	_, err = db.write(memtable, "amazon", "asdf1234")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	_, err = db.write(memtable, "netflix", "jklrrt")
 	if err != nil {
 		log.Fatal(err)
 	}
 
 	// read op
-	_, err = db.read(memtable, "some-key")
+	_, err = db.read(memtable, "amazon")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	_, err = db.read(memtable, "netflix")
 	if err != nil {
 		log.Fatal(err)
 	}
