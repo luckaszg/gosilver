@@ -2,11 +2,9 @@ package main
 
 import (
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"gosilver/wal"
 	"hash/crc32"
-	"io"
 	"log"
 	"os"
 
@@ -71,32 +69,10 @@ func (gs GoSilverDB) read(mt *tree.RBTree, key string) ([]byte, error) {
 		return node.V, nil
 	}
 	
-	// search in WAL file if not found in memtable
-	f, err := os.OpenFile(gs.path + "gs.wal", os.O_RDONLY, 0644)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open WAL file: %w", err)
-	}
-	defer f.Close()
+	// search in SSTable if not found in memtable
+	// TODO: To be implemented
 
-	buf := make([]byte, 1)
-	if _, err := io.ReadFull(f, buf); err != nil {
-		if errors.Is(err, io.EOF) {
-			return nil, fmt.Errorf("key not found in WAL file: %w", err)
-		}
-	}
-
-	fmt.Println(buf[0])
-
-	buf = make([]byte, 1)
-	if _, err := io.ReadFull(f, buf); err != nil {
-		if errors.Is(err, io.EOF) {
-			return nil, fmt.Errorf("key not found in WAL file: %w", err)
-		}
-	}
-
-	fmt.Println(buf[0])
-
-	return nil, fmt.Errorf("key not found in WAL file")
+	return nil, fmt.Errorf("Error while reading from WAL file: key not found")
 }
 
 func main() {
@@ -110,7 +86,7 @@ func main() {
 	memtable := &tree.RBTree{}
 
 	// write op
-	_, err = db.write(memtable, "amazon", "asdf1234")
+	_, err = db.write(memtable, "amazon", "asdf12345")
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -121,14 +97,17 @@ func main() {
 	}
 
 	// read op
-	_, err = db.read(memtable, "amazon")
+	value, err := db.read(memtable, "amazon")
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	_, err = db.read(memtable, "netflix")
+	fmt.Println(string(value))
+
+	value, err = db.read(memtable, "netflix")
 	if err != nil {
 		log.Fatal(err)
 	}
 
+	fmt.Println(string(value))
 }
