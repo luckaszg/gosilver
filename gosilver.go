@@ -7,6 +7,7 @@ import (
 	"hash/crc32"
 	"log"
 	"os"
+	"unsafe"
 
 	"github.com/luckaszg/gorithms/tree"
 )
@@ -58,6 +59,17 @@ func (db GoSilverDB) write(mt *tree.RBTree, key string, value string) (error) {
 	// if flush successful, write to memtable afterwards
 	mt.Insert([]byte(key), []byte(value))
 
+	// check for memtable size and flush to SSTable if surpassed the threshold of 8MB (could be configurable in the future)
+	// if shallow size of memtable is larger than 8MB, flush to SSTable
+	memtableSize := unsafe.Sizeof(mt)
+	if memtableSize > 8 * (1 << 20) {
+		err = SSTableFlush(mt)
+		if err != nil {
+			// TODO: might need a rollback or retry mechanism here if flush fails
+			return fmt.Errorf("Error while flushing to a SSTable: %w", err)
+		}
+	}
+
 	return nil
 }
 
@@ -75,6 +87,36 @@ func (gs GoSilverDB) read(mt *tree.RBTree, key string) ([]byte, error) {
 	return nil, fmt.Errorf("Error while reading from WAL file: key not found")
 }
 
+func SSTableFlush(mt *tree.RBTree) error {
+	// read counter file to get the current SSTable number, if file doesn't exist, create it and set the number to 0
+	cf, err := os.OpenFile("/db/sst.counter", os.O_CREATE|os.O_RDWR, 0644)
+	if err != nil {
+		return fmt.Errorf("counter file couldn't be opened")
+	}
+
+	defer cf.Close()
+
+	var currentCounter int64;
+
+	err = binary.Read(cf, binary.LittleEndian, &currentCounter)
+	nextCounter := currentCounter + 1
+
+	// create a new SSTable file with the incremented number
+	sstf, err := os.OpenFile(fmt.Sprintf("db/gs.sst%d", nextCounter), os.O_CREATE|os.O_RDWR|os.O_APPEND, 0644)
+	if err != nil {
+		return fmt.Errorf("error while opening or creating SSTable")
+	}
+
+	sstf.WriteString("")
+
+	// replace the counter file with the incremented number
+	if err = binary.Write(cf, binary.LittleEndian, nextCounter); err != nil {
+		return fmt.Errorf("error while updating counter in counter file")
+	}
+
+	return nil
+}
+
 func main() {
 	db, err := GoSilver("userdata")
 	if err != nil {
@@ -86,12 +128,12 @@ func main() {
 	memtable := &tree.RBTree{}
 
 	// write op
-	_, err = db.write(memtable, "amazon", "asdf12345")
+	err = db.write(memtable, "amazon", "asdf12345")
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	_, err = db.write(memtable, "netflix", "jklrrt")
+	err = db.write(memtable, "netflix", "jklrrt")
 	if err != nil {
 		log.Fatal(err)
 	}
