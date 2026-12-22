@@ -107,7 +107,7 @@ func SSTableFlush(mt *tree.RBTree) error {
 		return fmt.Errorf("error while opening or creating SSTable")
 	}
 
-	sstf.WriteString("")
+	sstf.WriteString("") 
 
 	// replace the counter file with the incremented number
 	if err = binary.Write(cf, binary.LittleEndian, nextCounter); err != nil {
