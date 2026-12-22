@@ -25,13 +25,13 @@ func GoSilver(fileName string) (*GoSilverDB, error) {
 	return &GoSilverDB{path: "db/"}, nil
 }
 
-func (db GoSilverDB) write(mt *tree.RBTree, key string, value string) (int, error) {
+func (db GoSilverDB) write(mt *tree.RBTree, key string, value string) (error) {
 	// write to WAL
 	// TODO: Keep a pointer to file instead of opening and closing it every time
 	f, err := os.OpenFile(db.path + "gs.wal", os.O_CREATE|os.O_RDWR|os.O_APPEND, 0644)
 
 	if err != nil {
-		return 0, fmt.Errorf("failed to open WAL file: %w", err)
+		return fmt.Errorf("failed to open WAL file: %w", err)
 	}
 
 	defer f.Close()
@@ -45,20 +45,20 @@ func (db GoSilverDB) write(mt *tree.RBTree, key string, value string) (int, erro
 	sumcrc32 := crc32.ChecksumIEEE(buf)
 	buf = binary.LittleEndian.AppendUint32(buf, sumcrc32)
 
-	wn, err := f.Write(buf)
+	_, err = f.Write(buf)
 
 	if err != nil {
-		return 0, err
+		return fmt.Errorf("failed to write to WAL file: %w", err)
 	}
 
 	if err := f.Sync(); err != nil {
-		return 0, fmt.Errorf("failed to sync WAL file: %w", err)
+		return fmt.Errorf("failed to sync WAL file: %w", err)
 	}
 
 	// if flush successful, write to memtable afterwards
 	mt.Insert([]byte(key), []byte(value))
 
-	return wn, nil
+	return nil
 }
 
 func (gs GoSilverDB) read(mt *tree.RBTree, key string) ([]byte, error) {
