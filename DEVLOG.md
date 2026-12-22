@@ -71,4 +71,4 @@ Good enough to get something running, but every op loaded and rewrote the entire
 - Return errors from `write` instead of `log.Fatal`.
 - Keep the WAL file open instead of reopening it on every write.
 - Implement `read` against the memtable.
-- Flush the memtable to an SSTable when it passes a size threshold.
+- (WIP) Flush the memtable to an SSTable when it passes a size threshold.

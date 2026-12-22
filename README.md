@@ -13,11 +13,14 @@
 
 ---
 
+> 🚧 **Work in progress:** Gosilver is under active development and not ready for real use yet. Everything below may be incomplete or change.
+
 ## ✨ Key Features
 
-- 📝 **Write-Ahead Log (WAL)** – rebuilds the memtable and performs crash recovery.
+- 📝 **Write-Ahead Log (WAL)** – every write is appended and synced to disk before it reaches the memtable.
+- ♻️ **Crash recovery** 🚧 *(WIP, not implemented yet)* – rebuilds the memtable from the WAL on startup.
 - 🌳 **Memtable** – an in-memory Red-Black Tree so clients can query data efficiently.
-- 💾 **SSTables** – built from the memtable once its size threshold is passed.
+- 💾 **SSTables** 🚧 *(WIP, not usable yet)* – built from the memtable once its size threshold is passed.
 
 ## 📄 License
 

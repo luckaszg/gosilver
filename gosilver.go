@@ -82,11 +82,14 @@ func (gs GoSilverDB) read(mt *tree.RBTree, key string) ([]byte, error) {
 	}
 	
 	// search in SSTable if not found in memtable
-	// TODO: To be implemented
+	// TODO(WIP): SSTable reads are not implemented yet
 
 	return nil, fmt.Errorf("Error while reading from WAL file: key not found")
 }
 
+// SSTableFlush flushes the memtable to a new SSTable file.
+//
+// WIP: it only creates the numbered file for now, the memtable contents are not written yet.
 func SSTableFlush(mt *tree.RBTree) error {
 	// read counter file to get the current SSTable number, if file doesn't exist, create it and set the number to 0
 	cf, err := os.OpenFile("/db/sst.counter", os.O_CREATE|os.O_RDWR, 0644)
